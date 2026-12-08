@@ -5,7 +5,7 @@ import { useProPaymentAccount } from "./proPaymentAccount";
 
 type Summary = { bills: { receipt_number: string; paid_at: string; bill_total: string; fee: number }[]; count: number; total: string; totalFee: string };
 type BillingCycle = { startAt: string; endAt: string; cutoffAt: string; payBy: string };
-type BillingState = { firstBillAt: string | null; currentCycle: BillingCycle | null; payableCycle: BillingCycle | null; payableBillCount: number; payableFeeLak: string; outstandingBillCount: number; outstandingFeeLak: string; hasPendingRequest: boolean; overdue: boolean; restrictionAt: string | null; restricted: boolean };
+type BillingState = { firstBillAt: string | null; currentCycle: BillingCycle | null; payableCycle: BillingCycle | null; payableBillCount: number; payableFeeLak: string; outstandingBillCount: number; outstandingFeeLak: string; hasPendingRequest: boolean; overdue: boolean; dueAt: string | null; restrictionAt: string | null; restricted: boolean };
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Vientiane", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const money = (value: string, currency: string) => `${currency === "LAK" ? "₭" : `${currency} `}${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const usd = (value: string, rate: number) => (Number(value) / rate).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -73,7 +73,11 @@ export default function OrderBillSummary() {
       const form=new FormData();const cycle=billing?.payableCycle;if(!cycle)return;form.set("requestKey",requestKey);form.set("month",laosDate(cycle.startAt));form.set("end",laosDate(cycle.cutoffAt));form.set("cycleStartAt",cycle.startAt);form.set("cycleCutoffAt",cycle.cutoffAt);form.set("test",String(testMode));form.set("feeLak",billSummary.totalFee);form.set("rateLak",String(exchange.rate+287));form.set("file",slip);
       await apiRequest(`/api/restaurants/${session.membership.restaurant_id}/order-fee-requests`,{method:"POST",body:form});
       setSlip(null);setRequestKey(crypto.randomUUID());setPaymentMessage("ส่งหลักฐานแล้ว รอแอดมินตรวจสอบและอนุมัติ");await loadRequests().catch(()=>{setRequestsReady(false);setPaymentMessage("ส่งหลักฐานแล้ว แต่โหลดสถานะไม่สำเร็จ กรุณาเปิดหน้าใหม่เพื่อตรวจสอบ");});
-    } catch(cause) {setSlipError(cause instanceof ApiError && cause.code==="SUMMARY_CHANGED" ? "ยอดบิลหรืออัตราแลกเปลี่ยนเปลี่ยนไป กรุณาติดต่อแอดมินก่อนส่งสลิป" : cause instanceof ApiError && cause.code==="MONTH_ALREADY_SUBMITTED" ? "เดือนนี้มีคำขอรอตรวจสอบหรืออนุมัติแล้ว" : "ส่งหลักฐานไม่สำเร็จ กรุณาลองใหม่หรือติดต่อแอดมิน");}
+    } catch(cause) {
+      const code=cause instanceof ApiError ? cause.code : "";
+      const message: Record<string,string>={SUMMARY_CHANGED:"ยอดบิลหรืออัตราแลกเปลี่ยนเปลี่ยนไป กรุณาปิดหน้าชำระและเปิดใหม่เพื่อตรวจสอบยอดก่อนโอน",CYCLE_CHANGED:"ยอดค้างเปลี่ยนไป กรุณาปิดหน้าชำระและเปิดใหม่",CYCLE_ALREADY_SUBMITTED:"มีการส่งหลักฐานสำหรับยอดนี้แล้ว กรุณาตรวจสอบประวัติ",INVALID_IMAGE:"ไฟล์สลิปไม่ถูกต้อง กรุณาเลือกภาพ JPG, PNG หรือ WebP",IMAGE_TOO_LARGE:"ไฟล์สลิปใหญ่เกิน 5 MB",EXCHANGE_RATE_UNAVAILABLE:"ไม่สามารถโหลดอัตราแลกเปลี่ยนได้ กรุณาลองใหม่",FORBIDDEN:"ไม่มีสิทธิ์ส่งหลักฐาน กรุณาเข้าสู่ระบบด้วยบัญชีเจ้าของร้าน"};
+      setSlipError(message[code] || `ส่งหลักฐานไม่สำเร็จ กรุณาลองใหม่หรือติดต่อแอดมิน${code ? ` (${code})` : ""}`);
+    }
     finally {setSending(false);}
   }
 
@@ -177,7 +181,7 @@ export default function OrderBillSummary() {
   return <section className="mx-auto mt-6 max-w-2xl rounded-2xl border border-[#dfcfb2] bg-[#fffaf1] p-6 shadow-sm" aria-labelledby="bill-summary-title">
     <h2 id="bill-summary-title" className="text-xl font-bold">สรุปยอดออเดอร์ตามบิล</h2>
     <p className="mt-1 text-sm text-[#756247]">ชำระยอดค้างได้ทุกเวลา กำหนดชำระภายใน 30 วันนับจากบิลค้างที่เก่าที่สุด และใช้ระบบต่อได้อีก 48 ชั่วโมงหลังครบกำหนด</p>
-    <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{billing?.payableCycle ? <>กำหนดชำระ {new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"medium",timeStyle:"short"}).format(new Date(billing.payableCycle.payBy))} (เวลาลาว){billing.restrictionAt && <> · หากยังมียอดค้าง ระบบจะจำกัดการใช้งานตั้งแต่ {new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"medium",timeStyle:"short"}).format(new Date(billing.restrictionAt))}</>}</> : "ไม่มียอดค่าบริการค้างชำระ"}{billing?.restricted && <strong className="ml-1 text-red-700"> เกินระยะผ่อนผันแล้ว เมนูสต็อก โต๊ะ/QR ออเดอร์ ครัว และเช็คบิลถูกจำกัด</strong>}</p>
+    <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{billing?.dueAt ? <>กำหนดชำระ {new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"medium",timeStyle:"short"}).format(new Date(billing.dueAt))} (เวลาลาว){billing.restrictionAt && <> · หากยังมียอดค้าง ระบบจะจำกัดการใช้งานตั้งแต่ {new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"medium",timeStyle:"short"}).format(new Date(billing.restrictionAt))}</>}</> : "ไม่มียอดค่าบริการค้างชำระ"}{billing?.restricted && <strong className="ml-1 text-red-700"> เกินระยะผ่อนผันแล้ว กรุณาส่งหลักฐานชำระ ระบบจะกลับมาใช้งานได้เมื่อแอดมินอนุมัติยอดค้าง</strong>}{billing?.hasPendingRequest && <span> มีหลักฐานรอแอดมินตรวจสอบ</span>}</p>
     <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-sm font-semibold">ตั้งแต่<input type="date" required value={from} onChange={e=>setFrom(e.target.value)} className="rounded-lg border border-[#dfcfb2] bg-white px-3 py-2 font-normal" /></label>
       <label className="grid gap-1 text-sm font-semibold">ถึง<input type="date" required value={to} onChange={e=>setTo(e.target.value)} className="rounded-lg border border-[#dfcfb2] bg-white px-3 py-2 font-normal" /></label>
