@@ -190,7 +190,7 @@ export function createProRequestController(app, env) {
       md5(coalesce(string_agg(id::text || ':' || bill_total::text || ':' || extract(epoch from paid_at)::text, ',' order by id),'')) as fingerprint
       from bill_payment_details b where restaurant_id=$1 and reopened_at is null
       and (case when $5::uuid is not null then exists (select 1 from order_fee_request_bills l where l.bill_id=b.id and l.request_id=$5) else not exists (select 1 from order_fee_request_bills l join order_fee_requests r on r.id=l.request_id where l.bill_id=b.id and r.status in ('approved','pending') and r.is_test=$4) end)
-      and (case when $4 then paid_at >= $2::timestamptz else true end) and paid_at < $3::timestamptz`,[restaurantId,cycleStartAt,cycleCutoffAt,test,requestId])).rows[0];
+      and $2::timestamptz is not null and paid_at < $3::timestamptz`,[restaurantId,cycleStartAt,cycleCutoffAt,test,requestId])).rows[0];
   }
   const get_order_fee_requests = async (request,reply) => {
     const auth=await owner(request,reply); if(!auth)return;
@@ -208,7 +208,7 @@ export function createProRequestController(app, env) {
     const field=(name)=>image.fields[name]?.value;
     const month=field("month"), end=field("end"), test=field("test")==="true", key=field("requestKey"), expectedFee=field("feeLak"), expectedRate=field("rateLak");
     const cycleStartAt=field("cycleStartAt"), cycleCutoffAt=field("cycleCutoffAt");
-    if (!uuid(key) || typeof month!=="string" || !/^\d{4}-\d{2}-01$/.test(month) || Number.isNaN(Date.parse(`${month}T00:00:00Z`)) || new Date(`${month}T00:00:00Z`).toISOString().slice(0,10)!==month || !/^\d+(\.\d{1,2})?$/.test(expectedFee || "") || !/^\d+(\.\d{1,2})?$/.test(expectedRate || "")) return reply.code(400).send({error:"INVALID_REQUEST"});
+    if (!uuid(key) || typeof month!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(month) || Number.isNaN(Date.parse(`${month}T00:00:00Z`)) || new Date(`${month}T00:00:00Z`).toISOString().slice(0,10)!==month || !/^\d+(\.\d{1,2})?$/.test(expectedFee || "") || !/^\d+(\.\d{1,2})?$/.test(expectedRate || "")) return reply.code(400).send({error:"INVALID_REQUEST"});
     if (typeof end!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(end) || Number.isNaN(Date.parse(`${end}T00:00:00Z`)) || new Date(`${end}T00:00:00Z`).toISOString().slice(0,10)!==end || typeof cycleStartAt!=="string" || typeof cycleCutoffAt!=="string" || Number.isNaN(Date.parse(cycleStartAt)) || Number.isNaN(Date.parse(cycleCutoffAt)) || new Date(cycleStartAt).toISOString()!==cycleStartAt || new Date(cycleCutoffAt).toISOString()!==cycleCutoffAt || cycleStartAt>=cycleCutoffAt || (test && !orderFeeTestMode)) return reply.code(400).send({error:"INVALID_REQUEST"});
     let rate; try { rate=(await loadExchangeRate()).rate+287; } catch { return reply.code(503).send({error:"EXCHANGE_RATE_UNAVAILABLE"}); }
     const client=await app.db.connect();
@@ -218,22 +218,15 @@ export function createProRequestController(app, env) {
       await client.query("select pg_advisory_xact_lock(hashtext($1))",[`pro:${auth.restaurantId}`]);
       const existing=(await client.query("select *,month_start::text as month_text from order_fee_requests where request_key=$1",[key])).rows[0];
       if(existing){await client.query("rollback"); if(existing.restaurant_id!==auth.restaurantId || existing.requested_by!==auth.user.id || existing.month_text!==month || existing.is_test!==test) return reply.code(409).send({error:"REQUEST_CONFLICT"}); return {request:{id:existing.id,status:existing.status}};}
-      const activePro=(await client.query(`select max(reviewed_at + (paid_months + free_months) * interval '30 days') as expires_at
-        from pro_requests where restaurant_id=$1 and status='approved' and cancelled_at is null
-        having max(reviewed_at + (paid_months + free_months) * interval '30 days') > clock_timestamp()`,[auth.restaurantId])).rows[0];
-      if(activePro){await client.query("rollback");return reply.code(409).send({error:"PRO_ACTIVE",expiresAt:activePro.expires_at});}
       const check=(await client.query(`select currency_code,
         extract(day from $2::date)=1 and $3::date between $2::date and (clock_timestamp() at time zone 'Asia/Vientiane')::date
           and $3::date < ($2::date + interval '1 month')::date as valid_test,
         ($4::timestamptz at time zone 'Asia/Vientiane')::date=$2::date
           and ($5::timestamptz at time zone 'Asia/Vientiane')::date=$3::date as matching_cycle_dates
         from restaurants where id=$1`,[auth.restaurantId,month,end,cycleStartAt,cycleCutoffAt])).rows[0];
-      if(check?.currency_code!=="LAK" || (test ? (!orderFeeTestMode || !check?.valid_test) : !check?.matching_cycle_dates)){await client.query("rollback");return reply.code(400).send({error:"CYCLE_NOT_READY"});}
-      if(!test){
-        const billing=await getOrderFeeBillingState(client,auth.restaurantId,false);
-        const expectedCycle=billing.payableCycle;
-        if(!expectedCycle || expectedCycle.startAt!==cycleStartAt || expectedCycle.cutoffAt!==cycleCutoffAt || Date.now()<Date.parse(expectedCycle.cutoffAt)) { await client.query("rollback"); return reply.code(409).send({error:"CYCLE_CHANGED"}); }
-      }
+      if(check?.currency_code!=="LAK" || !check?.matching_cycle_dates || Date.parse(cycleCutoffAt)>Date.now()+1000){await client.query("rollback");return reply.code(400).send({error:"CYCLE_NOT_READY"});}
+      const billing=await getOrderFeeBillingState(client,auth.restaurantId,test);
+      if(!billing.payableCycle || billing.payableCycle.startAt!==cycleStartAt) { await client.query("rollback"); return reply.code(409).send({error:"CYCLE_CHANGED"}); }
       const snapshot=await orderFeeSnapshot(client,auth.restaurantId,cycleStartAt,cycleCutoffAt,test);
       if(Number(snapshot.fee_lak)!==Number(expectedFee) || rate!==Number(expectedRate)){await client.query("rollback");return reply.code(409).send({error:"SUMMARY_CHANGED"});}
       const usd=Math.round(Number(snapshot.fee_lak)/rate*100)/100;
@@ -241,7 +234,7 @@ export function createProRequestController(app, env) {
       const prior=(await client.query("select id from order_fee_requests where restaurant_id=$1 and cycle_cutoff_at=$2 and status='pending' and is_test=$3",[auth.restaurantId,cycleCutoffAt,test])).rows[0];
       if(prior){await client.query("rollback");return reply.code(409).send({error:"CYCLE_ALREADY_SUBMITTED"});}
       const result=await client.query(`insert into order_fee_requests(request_key,restaurant_id,requested_by,month_start,period_end,cycle_start_at,cycle_cutoff_at,is_test,bill_count,fee_lak,rate_lak,amount_usd,bill_fingerprint,slip_type,slip_data) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id,status`,[key,auth.restaurantId,auth.user.id,month,end,cycleStartAt,cycleCutoffAt,test,snapshot.bill_count,snapshot.fee_lak,rate,usd,snapshot.fingerprint,image.type,image.data]);
-      await client.query(`insert into order_fee_request_bills(request_id,bill_id) select $4,b.id from bill_payment_details b where b.restaurant_id=$1 and b.reopened_at is null and (case when $5 then b.paid_at >= $2::timestamptz else true end) and b.paid_at < $3::timestamptz and not exists (select 1 from order_fee_request_bills l join order_fee_requests r on r.id=l.request_id where l.bill_id=b.id and r.status in ('approved','pending') and r.is_test=$5)`,[auth.restaurantId,cycleStartAt,cycleCutoffAt,result.rows[0].id,test]);
+      await client.query(`insert into order_fee_request_bills(request_id,bill_id) select $4,b.id from bill_payment_details b where b.restaurant_id=$1 and b.reopened_at is null and $2::timestamptz is not null and b.paid_at < $3::timestamptz and not exists (select 1 from order_fee_request_bills l join order_fee_requests r on r.id=l.request_id where l.bill_id=b.id and r.status in ('approved','pending') and r.is_test=$5)`,[auth.restaurantId,cycleStartAt,cycleCutoffAt,result.rows[0].id,test]);
       const linked=await orderFeeSnapshot(client,auth.restaurantId,cycleStartAt,cycleCutoffAt,test,result.rows[0].id);
       if(linked.fingerprint!==snapshot.fingerprint){await client.query("rollback");return reply.code(409).send({error:"SUMMARY_CHANGED"});}
       if(isAdmin) await client.query(`insert into platform_admin_audit_logs(admin_user_id,action,target_type,target_id,restaurant_id,details,ip_address) values($1,'order_fee.submitted_by_admin','order_fee_request',$2,$3,$4::jsonb,$5)`,[auth.user.id,result.rows[0].id,auth.restaurantId,JSON.stringify({month,periodEnd:end,cycleStartAt,cycleCutoffAt,isTest:test,feeLak:snapshot.fee_lak,rateLak:rate,amountUsd:usd}),request.ip]);

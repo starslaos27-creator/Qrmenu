@@ -5,7 +5,7 @@ import { useProPaymentAccount } from "./proPaymentAccount";
 
 type Summary = { bills: { receipt_number: string; paid_at: string; bill_total: string; fee: number }[]; count: number; total: string; totalFee: string };
 type BillingCycle = { startAt: string; endAt: string; cutoffAt: string; payBy: string };
-type BillingState = { firstBillAt: string | null; currentCycle: BillingCycle | null; payableCycle: BillingCycle | null; payableBillCount: number; payableFeeLak: string; outstandingBillCount: number; outstandingFeeLak: string; hasPendingRequest: boolean; overdue: boolean; restricted: boolean };
+type BillingState = { firstBillAt: string | null; currentCycle: BillingCycle | null; payableCycle: BillingCycle | null; payableBillCount: number; payableFeeLak: string; outstandingBillCount: number; outstandingFeeLak: string; hasPendingRequest: boolean; overdue: boolean; restrictionAt: string | null; restricted: boolean };
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Vientiane", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const money = (value: string, currency: string) => `${currency === "LAK" ? "₭" : `${currency} `}${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const usd = (value: string, rate: number) => (Number(value) / rate).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -44,7 +44,6 @@ export default function OrderBillSummary() {
   const [testMode,setTestMode]=useState(false);
   const [billing,setBilling]=useState<BillingState|null>(null);
   const [requestsReady,setRequestsReady]=useState(false);
-  const [clockNow,setClockNow]=useState(Date.now);
   const cycleInitialized=useRef(false);
 
   async function loadRequests() {
@@ -55,28 +54,23 @@ export default function OrderBillSummary() {
     const displayCycle=result.billing.payableCycle||result.billing.currentCycle;
     if(!cycleInitialized.current&&!result.testMode&&displayCycle){const next={from:laosDate(displayCycle.startAt),to:laosDate(displayCycle.cutoffAt)};setFrom(next.from);setTo(next.to);setRange(next);cycleInitialized.current=true;}
   }
-  useEffect(()=>{void loadRequests().catch(()=>{});const timer=window.setInterval(()=>setClockNow(Date.now()),60000);return()=>window.clearInterval(timer);},[]);
-  const monthEnd=(month:string)=>{ const [y,m]=month.split("-").map(Number); return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10); };
-  const [monthYear,monthNumber]=range.from.split("-").map(Number);
-  const fullClosedMonth=range.from.endsWith("-01") && range.to===monthEnd(range.from) && Date.now()>=Date.UTC(monthYear,monthNumber,1)-60*60*1000;
-  const validTestRange=range.from.endsWith("-01") && range.to>=range.from && range.to<=today() && range.to.slice(0,7)===range.from.slice(0,7);
-  const allowedRange=testMode ? validTestRange : Boolean(billing?.payableCycle && clockNow >= Date.parse(billing.payableCycle.cutoffAt));
+  useEffect(()=>{void loadRequests().catch(()=>{});},[]);
+  const allowedRange=Boolean(billing?.payableCycle);
   const currentRequest=requests.find(item=>item.is_test===testMode && item.status==="pending");
   const paymentBlockers=[
     !requestsReady ? "ยังตรวจสอบสถานะคำขอไม่ได้ กรุณาเปิดหน้าใหม่" : "",
     !slip ? "กรุณาแนบสลิป JPG, PNG หรือ WebP ไม่เกิน 5 MB" : "",
     !testMode && !paymentQr ? "ยังไม่พบ QR สำหรับรับชำระ" : "",
     !exchange ? "ยังโหลดอัตราแลกเปลี่ยนไม่ได้" : "",
-    !allowedRange ? (testMode ? "กรุณาเลือกช่วงตั้งแต่วันที่ 1 ถึงวันที่เลือกภายในเดือนเดียวกันและไม่เกินวันนี้" : "กรุณาเลือกเดือนที่สิ้นสุดแล้ว หลัง 06:00 น. ของวันที่ 1 เดือนถัดไป") : "",
-    currentRequest ? "เดือนนี้มีคำขอรอแอดมินตรวจสอบอยู่แล้ว" : "",
-    exchange && Number(summary?.totalFee || 0)/(exchange.rate+287)<0.005 ? "ยอดค่าบริการคงเหลือเป็น $0.00 จึงไม่มีรายการให้ส่งชำระ" : "",
+    !allowedRange ? "ไม่มียอดค่าบริการค้างชำระ" : "",
+    exchange && Number(paymentSummary?.totalFee || 0)/(exchange.rate+287)<0.005 ? "ยอดค่าบริการคงเหลือเป็น $0.00 จึงไม่มีรายการให้ส่งชำระ" : "",
   ].filter(Boolean);
   async function sendPayment() {
-    const billSummary=paymentSummary||summary; if(!billSummary || !slip || !exchange || !allowedRange || currentRequest || sending)return;
+    const billSummary=paymentSummary; if(!billSummary || !slip || !exchange || !allowedRange || sending)return;
     setSending(true);setPaymentMessage("");setSlipError("");
     try {
       const session=await loadOrderFeeOwner();if(!session.membership || session.membership.role!=="owner")throw new Error("OWNER_REQUIRED");
-      const form=new FormData();const cycle=testMode ? {startAt:new Date(`${range.from}T00:00:00+07:00`).toISOString(),cutoffAt:new Date(new Date(`${range.to}T00:00:00+07:00`).getTime()+30*60*60*1000).toISOString()} : billing?.payableCycle;if(!cycle)return;form.set("requestKey",requestKey);form.set("month",laosDate(cycle.startAt));form.set("end",laosDate(cycle.cutoffAt));form.set("cycleStartAt",cycle.startAt);form.set("cycleCutoffAt",cycle.cutoffAt);form.set("test",String(testMode));form.set("feeLak",billSummary.totalFee);form.set("rateLak",String(exchange.rate+287));form.set("file",slip);
+      const form=new FormData();const cycle=billing?.payableCycle;if(!cycle)return;form.set("requestKey",requestKey);form.set("month",laosDate(cycle.startAt));form.set("end",laosDate(cycle.cutoffAt));form.set("cycleStartAt",cycle.startAt);form.set("cycleCutoffAt",cycle.cutoffAt);form.set("test",String(testMode));form.set("feeLak",billSummary.totalFee);form.set("rateLak",String(exchange.rate+287));form.set("file",slip);
       await apiRequest(`/api/restaurants/${session.membership.restaurant_id}/order-fee-requests`,{method:"POST",body:form});
       setSlip(null);setRequestKey(crypto.randomUUID());setPaymentMessage("ส่งหลักฐานแล้ว รอแอดมินตรวจสอบและอนุมัติ");await loadRequests().catch(()=>{setRequestsReady(false);setPaymentMessage("ส่งหลักฐานแล้ว แต่โหลดสถานะไม่สำเร็จ กรุณาเปิดหน้าใหม่เพื่อตรวจสอบ");});
     } catch(cause) {setSlipError(cause instanceof ApiError && cause.code==="SUMMARY_CHANGED" ? "ยอดบิลหรืออัตราแลกเปลี่ยนเปลี่ยนไป กรุณาติดต่อแอดมินก่อนส่งสลิป" : cause instanceof ApiError && cause.code==="MONTH_ALREADY_SUBMITTED" ? "เดือนนี้มีคำขอรอตรวจสอบหรืออนุมัติแล้ว" : "ส่งหลักฐานไม่สำเร็จ กรุณาลองใหม่หรือติดต่อแอดมิน");}
@@ -85,13 +79,12 @@ export default function OrderBillSummary() {
 
   async function openPayment() {
     if (paymentDialog.current && !paymentDialog.current.open) paymentDialog.current.showModal();
-    setQrError("");
+    setQrError("");setPaymentSummary(null);setRequestsReady(false);
     try {
       const session=await loadOrderFeeOwner(); if(!session.membership) throw new Error("OWNER_REQUIRED");
       const state=await apiRequest<{requests:{id:string;month_start:string;cycle_start_at:string;cycle_cutoff_at:string;status:string;review_note:string;is_test:boolean;amount_usd:string}[];testMode:boolean;billing:BillingState}>(`/api/restaurants/${session.membership.restaurant_id}/order-fee-requests`);
       setRequests(state.requests);setTestMode(state.testMode);setBilling(state.billing);setRequestsReady(true);
-      if(state.testMode) setPaymentSummary(summary);
-      else if(state.billing.payableCycle){const query=new URLSearchParams({cycleStartAt:state.billing.payableCycle.startAt,cycleCutoffAt:state.billing.payableCycle.cutoffAt});setPaymentSummary(await apiRequest<Summary>(`/api/restaurants/${session.membership.restaurant_id}/pro-order-bills?${query}`));}
+      if(state.billing.payableCycle){const query=new URLSearchParams({cycleStartAt:state.billing.payableCycle.startAt,cycleCutoffAt:state.billing.payableCycle.cutoffAt});setPaymentSummary(await apiRequest<Summary>(`/api/restaurants/${session.membership.restaurant_id}/pro-order-bills?${query}`));}
       else setPaymentSummary(null);
       const result=await apiRequest<{qrUrl:string|null}>("/api/pro-payment-qr"); setPaymentQr(result.qrUrl);
     } catch { setPaymentQr(null); setQrError("โหลดข้อมูลรอบชำระหรือ QR ไม่สำเร็จ กรุณาลองใหม่"); }
@@ -183,8 +176,8 @@ export default function OrderBillSummary() {
 
   return <section className="mx-auto mt-6 max-w-2xl rounded-2xl border border-[#dfcfb2] bg-[#fffaf1] p-6 shadow-sm" aria-labelledby="bill-summary-title">
     <h2 id="bill-summary-title" className="text-xl font-bold">สรุปยอดออเดอร์ตามบิล</h2>
-    <p className="mt-1 text-sm text-[#756247]">เริ่มนับรอบ 30 วันจากบิลออเดอร์แรก ตัดรอบเวลา 06:00 น. โซนลาว และชำระภายใน 48 ชั่วโมง</p>
-    <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{billing?.firstBillAt ? <>เริ่มนับจากบิลแรก {new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"medium",timeStyle:"short"}).format(new Date(billing.firstBillAt))} · รอบถัดไปตัดยอด {billing.currentCycle ? new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"medium",timeStyle:"short"}).format(new Date(billing.currentCycle.cutoffAt)) : "—"} · ชำระภายใน 48 ชั่วโมงหลังตัดรอบ{billing.payableCycle && !billing.hasPendingRequest && !billing.restricted && <strong className="ml-1 text-amber-800">กรุณาชำระภายใน {new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"medium",timeStyle:"short"}).format(new Date(billing.payableCycle.payBy))} (ลาว)</strong>}</> : "เริ่มนับรอบเมื่อมีบิลออเดอร์ที่ชำระสำเร็จบิลแรก"}{billing?.restricted && <strong className="ml-1 text-red-700">เกินกำหนดชำระแล้ว เมนูสต็อก โต๊ะ/QR ออเดอร์ ครัว และเช็คบิลถูกจำกัด</strong>}</p>
+    <p className="mt-1 text-sm text-[#756247]">ชำระยอดค้างได้ทุกเวลา กำหนดชำระภายใน 30 วันนับจากบิลค้างที่เก่าที่สุด และใช้ระบบต่อได้อีก 48 ชั่วโมงหลังครบกำหนด</p>
+    <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{billing?.payableCycle ? <>กำหนดชำระ {new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"medium",timeStyle:"short"}).format(new Date(billing.payableCycle.payBy))} (เวลาลาว){billing.restrictionAt && <> · หากยังมียอดค้าง ระบบจะจำกัดการใช้งานตั้งแต่ {new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"medium",timeStyle:"short"}).format(new Date(billing.restrictionAt))}</>}</> : "ไม่มียอดค่าบริการค้างชำระ"}{billing?.restricted && <strong className="ml-1 text-red-700"> เกินระยะผ่อนผันแล้ว เมนูสต็อก โต๊ะ/QR ออเดอร์ ครัว และเช็คบิลถูกจำกัด</strong>}</p>
     <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-3">
       <label className="grid gap-1 text-sm font-semibold">ตั้งแต่<input type="date" required value={from} onChange={e=>setFrom(e.target.value)} className="rounded-lg border border-[#dfcfb2] bg-white px-3 py-2 font-normal" /></label>
       <label className="grid gap-1 text-sm font-semibold">ถึง<input type="date" required value={to} onChange={e=>setTo(e.target.value)} className="rounded-lg border border-[#dfcfb2] bg-white px-3 py-2 font-normal" /></label>
@@ -194,7 +187,7 @@ export default function OrderBillSummary() {
     <p className="mt-4 text-xs text-[#756247]">ค่าบริการคำนวณจากบิลที่ชำระแล้วตามช่วงวันที่เลือก ยอดสรุปนี้ยังไม่ใช่ใบแจ้งหนี้</p>
     {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
     {loading ? <p role="status" className="mt-4 text-sm">กำลังโหลดบิล…</p> : summary && <>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p className="text-sm">{summary.count.toLocaleString("en-US")} บิล · ยอดซื้อรวม <strong>{money(summary.total,currency)}</strong> · ค่าบริการรวม <strong>{money(summary.totalFee,"LAK")}</strong></p><button type="button" disabled={!testMode&&(!billing?.payableCycle||clockNow<Date.parse(billing.payableCycle.cutoffAt)||billing.hasPendingRequest)} onClick={()=>void openPayment()} className="rounded-lg bg-[#174a34] px-4 py-2 text-sm font-bold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-40">{testMode ? "ชำระค่าบริการ" : `ชำระยอด ${exchange&&billing?.payableFeeLak?usd(billing.payableFeeLak,exchange.rate+287):""}`}</button></div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p className="text-sm">{summary.count.toLocaleString("en-US")} บิล · ยอดซื้อรวม <strong>{money(summary.total,currency)}</strong> · ค่าบริการรวม <strong>{money(summary.totalFee,"LAK")}</strong></p><button type="button" disabled={!billing?.payableCycle} onClick={()=>void openPayment()} className="rounded-lg bg-[#174a34] px-4 py-2 text-sm font-bold text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-40">{testMode ? "ชำระค่าบริการ" : `ชำระยอด ${exchange&&billing?.payableFeeLak?usd(billing.payableFeeLak,exchange.rate+287):""}`}</button></div>
       {exchange ? <><p className="mt-2 text-sm">ยอดซื้อรวมประมาณ <strong>{usd(summary.total,exchange.rate+287)}</strong> · ค่าบริการรวม <strong>{usd(summary.totalFee,exchange.rate+287)}</strong></p>
       <p className="mt-1 text-xs text-[#756247]">อัตราขาย USD ของ <a href="https://www.bcel.com.la/bcel/exchange-rate.html?lang=en" target="_blank" rel="noreferrer" className="underline">BCEL</a> วันที่ {exchange.date}: ₭{exchange.rate.toLocaleString("en-US")} + ₭287 = ₭{(exchange.rate+287).toLocaleString("en-US")} ต่อ $1 · ตรวจสอบล่าสุด {new Intl.DateTimeFormat("th-TH-u-ca-gregory",{timeZone:"Asia/Vientiane",dateStyle:"short",timeStyle:"short"}).format(new Date(exchange.fetchedAt))} · ยอดดอลลาร์เป็นยอดประมาณการ</p></> : <p role="status" className="mt-2 text-xs text-[#756247]">{exchangeError || "กำลังโหลดอัตราแลกเปลี่ยน BCEL…"}</p>}
       {summary.count > summary.bills.length && <p className="mt-2 text-xs text-[#756247]">แสดง 1,000 บิลล่าสุด ยอดรวมครอบคลุมทุกบิลในช่วงที่เลือก</p>}
@@ -204,11 +197,10 @@ export default function OrderBillSummary() {
         <p className="mt-2 text-sm text-[#756247]">ตรวจสอบรายการและยอดค่าบริการของคุณ</p>
         <section className="mt-5 rounded-xl border border-[#dfcfb2] bg-white/60 p-5">
           <h3 className="text-lg font-bold">สรุปรายการ</h3>
-          <dl className="mt-4 space-y-4 text-sm"><div className="flex justify-between gap-4"><dt>ช่วงวันที่</dt><dd className="text-right font-semibold">{range.from} ถึง {range.to}</dd></div><div className="flex justify-between gap-4"><dt>จำนวนบิล</dt><dd>{(paymentSummary||summary).count.toLocaleString("en-US")} บิล</dd></div><div className="flex justify-between gap-4 border-t border-[#dfcfb2] pt-4 text-lg"><dt className="font-bold">ค่าบริการรวม</dt><dd className="font-bold">{exchange ? usd((paymentSummary||summary).totalFee,exchange.rate+287) : "ไม่สามารถคำนวณได้"}</dd></div></dl>
+          <dl className="mt-4 space-y-4 text-sm"><div className="flex justify-between gap-4"><dt>ยอดค้างถึง</dt><dd className="text-right font-semibold">{billing?.payableCycle ? laosDate(billing.payableCycle.cutoffAt) : "—"}</dd></div><div className="flex justify-between gap-4"><dt>จำนวนบิล</dt><dd>{paymentSummary ? paymentSummary.count.toLocaleString("en-US") : "—"} บิล</dd></div><div className="flex justify-between gap-4 border-t border-[#dfcfb2] pt-4 text-lg"><dt className="font-bold">ค่าบริการรวม</dt><dd className="font-bold">{exchange && paymentSummary ? usd(paymentSummary.totalFee,exchange.rate+287) : "กำลังโหลด"}</dd></div></dl>
           {!exchange && <p className="mt-2 text-sm text-red-700">{exchangeError || "กำลังโหลดอัตราแลกเปลี่ยน…"}</p>}
         </section>
-        <p role="status" className="mt-5 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">{!requestsReady ? "ยังตรวจสอบสถานะคำขอไม่ได้ กรุณาอย่าเพิ่งโอนเงิน และลองเปิดหน้าใหม่" : testMode ? "โหมดทดลอง: ส่งหลักฐานทดสอบได้ตั้งแต่วันที่ 1 ถึงวันที่เลือกภายในเดือนเดียวกัน ห้ามโอนเงินจริง รายการนี้ไม่ถือเป็นการชำระเงิน" : "เลือกสรุปครบเดือนที่สิ้นสุดแล้ว หลังเวลา 06:00 น. วันที่ 1 ของเดือนถัดไป ตรวจสอบยอดและอัตราก่อนโอน จากนั้นแนบสลิปเพื่อให้แอดมินตรวจสอบ"}</p>
-        {testMode && !allowedRange && <p className="mt-2 text-sm text-amber-800">กรุณาเลือกตั้งแต่วันที่ 1 ถึงวันที่เลือกภายในเดือนเดียวกัน และไม่เกินวันนี้</p>}
+        <p role="status" className="mt-5 rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-900">{!requestsReady ? "ยังตรวจสอบสถานะคำขอไม่ได้ กรุณาอย่าเพิ่งโอนเงิน และลองเปิดหน้าใหม่" : testMode ? "โหมดทดลอง: ห้ามโอนเงินจริง รายการนี้ไม่ถือเป็นการชำระเงิน" : "ตรวจสอบยอดและอัตราก่อนโอน จากนั้นแนบสลิปเพื่อให้แอดมินตรวจสอบ"}</p>
         {proPaymentAccount && <section aria-label="บัญชีรับเงิน" className="mt-5 rounded-xl border border-[#dfcfb2] bg-white/60 p-5"><h3 className="font-bold">บัญชีรับเงิน</h3><dl className="mt-4 space-y-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><dt className="text-[#756247]">ธนาคาร</dt><dd className="font-semibold">{proPaymentAccount.bank}</dd></div><div className="flex flex-wrap justify-between gap-2"><dt className="text-[#756247]">เลขบัญชี</dt><dd className="break-all font-bold">{proPaymentAccount.accountNumber}</dd></div><div className="flex flex-wrap justify-between gap-2"><dt className="text-[#756247]">ชื่อบัญชี</dt><dd className="font-semibold">{proPaymentAccount.accountName}</dd></div></dl></section>}
         <section className="mt-5 rounded-xl border border-[#dfcfb2] bg-white/60 p-5"><h3 className="font-bold">QR รับชำระ</h3>{paymentQr ? <img src={paymentQr} alt="QR รับชำระ" className="mx-auto mt-4 max-h-72 max-w-full rounded-lg object-contain" /> : <p className="mt-3 text-sm text-[#756247]">{qrError || "ยังไม่มี QR ชำระเงิน หรือกำลังโหลด"}</p>}<label className="mt-4 block text-sm font-semibold text-[#756247]">แนบสลิปการโอน (JPG, PNG หรือ WebP ไม่เกิน 5 MB)<input type="file" accept="image/jpeg,image/png,image/webp" className="mt-2 block w-full text-sm" onChange={event=>{const file=event.target.files?.[0];setSlip(null);setSlipError("");if (!file) return;if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>5*1024*1024) {setSlipError("กรุณาเลือกไฟล์ JPG, PNG หรือ WebP ขนาดไม่เกิน 5 MB");event.target.value="";return;}setSlip(file);}} /></label>{slipError && <p role="alert" className="mt-2 text-sm text-red-700">{slipError}</p>}{paymentMessage && <p role="status" className="mt-2 text-sm text-emerald-800">{paymentMessage}</p>}{currentRequest && <p className="mt-2 text-sm text-emerald-800">{currentRequest.status === "approved" ? "เดือนนี้อนุมัติการชำระแล้ว" : "เดือนนี้มีคำขอรอแอดมินตรวจสอบ"}</p>}</section>
         {paymentBlockers.length>0 && <div role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"><p className="font-semibold">ยังส่งหลักฐานไม่ได้</p><ul className="mt-1 list-disc space-y-1 pl-5">{paymentBlockers.map(reason=><li key={reason}>{reason}</li>)}</ul></div>}
