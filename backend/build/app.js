@@ -20,6 +20,9 @@ import { registerContactRoutes } from "./routes/contact.js";
 import { registerAdminRoutes } from "./admin/routes.js";
 import { registerProRequestRoutes } from "./routes/pro-requests.js";
 import { registerWeeklyHoursRoutes } from "./routes/weekly-hours.js";
+import { registerPersonnelRoutes } from "./routes/personnel.js";
+import { registerBranchRoutes } from "./routes/branches.js";
+import { registerCarBookingRoutes } from "./routes/car-bookings.js";
 export async function createApp(env) {
     const app = Fastify({
         logger: {
@@ -62,6 +65,9 @@ export async function createApp(env) {
     await app.register(registerAdminRoutes, env);
     await app.register(registerProRequestRoutes, env);
     await app.register(registerWeeklyHoursRoutes, env);
+    await app.register(registerPersonnelRoutes, env);
+    await app.register(registerBranchRoutes, env);
+    await app.register(registerCarBookingRoutes, env);
     app.setNotFoundHandler(async (_request, reply) => {
         return reply.status(404).send({ ok: false, error: "NOT_FOUND" });
     });

@@ -6,6 +6,7 @@ function patchLegacyModuleImports(source) {
   source = source.replace(/(bill-payment-form\.js)(?:\?[^"']*)?/g, '$1?v=20261120-restaurant-currency-v1');
   source = source.replace(/(bills-table\.js)(?:\?[^"']*)?/g, '$1?v=20261120-bill-removal-v1');
   source = source.replace(/(kiosk-printing-settings\.js)(?:\?[^"']*)?/g, '$1?v=20261120-isolated-profile-v1');
+  source = source.replace(/(["'])\.\/menu-stock-adjust\.js(?:\?[^"']*)?\1/g, '$1./menu-stock-adjust.js?v=20261126-dialog-mount-guard-v1$1');
   if (source.includes('function xt({restaurantId:t,restaurantName:r,') && source.includes('o("kit.calls.section"')) {
     source = source.replace('initialCalls:A,canAct:N,canManageSettings:k})', 'initialCalls:A,canAct:N,canManageSettings:k,userRole:shopqrUserRole})');
     source = source.replace('initialCalls:a.calls,canAct:m,canManageSettings:r==="owner"', 'initialCalls:a.calls,canAct:m,userRole:r,canManageSettings:r==="owner"');
@@ -39,10 +40,14 @@ module.exports = function patchLegacyLanguageBundle(source) {
   const stableRouteBoundary = 'children:e.jsxs(s.Suspense,{fallback:e.jsx(Z,{}),children:[';
   source = source.replace(routeKeyedBoundary, stableRouteBoundary);
   const oldPageGuard = 'function kt(t,a){if(a==="finance"&&["owner","cook","waiter","staff"].includes(t))return true;return t==="owner"?!0:t==="cook"?["home","kitchen","bills","tables","inventory","stock-deposits"].includes(a):t==="waiter"||t==="staff"?["home","bills","tables","kitchen","inventory","stock-deposits"].includes(a):a==="home"}';
-  const newPageGuard = 'function kt(t,a){const p=window.__shopqr_page_permissions;if(p&&typeof p==="object")return t==="owner"||p[a]===true||p[a]==="view"||p[a]==="admin";if(a==="finance"&&["owner","cook","waiter","staff"].includes(t))return true;return t==="owner"?!0:t==="cook"?["home","kitchen","bills","tables","inventory","stock-deposits"].includes(a):t==="waiter"||t==="staff"?["home","bills","tables","kitchen","inventory","stock-deposits"].includes(a):a==="home"}';
+  const previousPageGuard = 'function kt(t,a){const p=window.__shopqr_page_permissions;if(p&&typeof p==="object")return t==="owner"||p[a]===true||p[a]==="view"||p[a]==="admin";if(a==="finance"&&["owner","cook","waiter","staff"].includes(t))return true;return t==="owner"?!0:t==="cook"?["home","kitchen","bills","tables","inventory","stock-deposits"].includes(a):t==="waiter"||t==="staff"?["home","bills","tables","kitchen","inventory","stock-deposits"].includes(a):a==="home"}';
+  const previousPersonnelPageGuard = 'function kt(t,a){if(a==="settings"&&new URLSearchParams(location.search).get("view")==="personnel")a="personnel";const p=window.__shopqr_page_permissions;if(p&&typeof p==="object")return t==="owner"||p[a]===true||p[a]==="view"||p[a]==="admin";if(a==="finance"&&["owner","cook","waiter","staff"].includes(t))return true;return t==="owner"?!0:t==="cook"?["home","kitchen","bills","tables","inventory","stock-deposits"].includes(a):t==="waiter"||t==="staff"?["home","bills","tables","kitchen","inventory","stock-deposits"].includes(a):a==="home"}';
+  const newPageGuard = 'function kt(t,a){if(a==="settings"&&new URLSearchParams(location.search).get("view")==="personnel")a="personnel";if(a==="settings"&&new URLSearchParams(location.search).get("view")==="branches")a="branches";const p=window.__shopqr_page_permissions;if(p&&typeof p==="object")return t==="owner"||p[a]===true||p[a]==="view"||p[a]==="admin";if(a==="finance"&&["owner","cook","waiter","staff"].includes(t))return true;return t==="owner"?!0:t==="cook"?["home","kitchen","bills","tables","inventory","stock-deposits"].includes(a):t==="waiter"||t==="staff"?["home","bills","tables","kitchen","inventory","stock-deposits"].includes(a):a==="home"}';
   if (!source.includes(newPageGuard)) {
-    if (!source.includes(oldPageGuard)) throw new Error("Legacy restaurant page guard was not found");
-    source = source.replace(oldPageGuard, newPageGuard);
+    if (source.includes(previousPersonnelPageGuard)) source = source.replace(previousPersonnelPageGuard, newPageGuard);
+    else if (source.includes(previousPageGuard)) source = source.replace(previousPageGuard, newPageGuard);
+    else if (source.includes(oldPageGuard)) source = source.replace(oldPageGuard, newPageGuard);
+    else throw new Error("Legacy restaurant page guard was not found");
   }
   const oldSettingsChunk = 'bt=s.lazy(()=>w(()=>import("./SettingsPage-BxuQXgL0.js?v=20261120-isolated-profile-v1"),__vite__mapDeps([21,1,2,13,19,12,3])).then(t=>({default:t.SettingsPage})))';
   const newSettingsChunk = 'bt=s.lazy(()=>import("./legacy-settings-live.js?v=20261126-orders-kitchen-split-v1").then(t=>({default:t.SettingsPage})))';
@@ -67,7 +72,7 @@ module.exports = function patchLegacyLanguageBundle(source) {
     '../stock-deposits.js?v=20261101-expiry-stock-decision-v1',
     '../stock-deposits.js?v=20261101-distinct-stock-deposits-page-v2',
   );
-  const currentManagerNavigation = './manager-navigation.js?v=20261126-orders-kitchen-split-v1';
+  const currentManagerNavigation = './manager-navigation.js?v=20261126-branch-management-v1';
   source = source.replace(
     /(["'])\.\/manager-navigation\.js(?:\?[^"']*)?\1/g,
     (_match, quote) => `${quote}${currentManagerNavigation}${quote}`,

@@ -93,8 +93,11 @@ function restaurantSectionsForRoute(request) {
     const read = method === "GET" || method === "HEAD" || method === "OPTIONS";
     if (route.endsWith("/dashboard-summary")) return "home";
     if (route === "/api/restaurants/:restaurantId") return read ? ["backend", "kitchen"] : "backend";
-    if (route.includes("/members")) return read ? ["settings", "kitchen", "audit"] : "settings";
+    if (route.includes("/members")) return read ? ["settings", "kitchen", "audit", "personnel"] : "settings";
     if (route.includes("/invites") || route.includes("weekly-hours")) return "settings";
+    if (route.includes("/personnel")) return "personnel";
+    if (route.includes("/branches")) return "branches";
+    if (route.includes("/car-bookings")) return "tables";
     if (route.includes("/promotions")) return "promotions";
     if (route.includes("/categories")) return read ? ["categories", "stats"] : "categories";
     if (route.includes("menu-inventory-components")) return "inventory";

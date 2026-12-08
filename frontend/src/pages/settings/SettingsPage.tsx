@@ -8,7 +8,9 @@ import PaymentSettings from "./PaymentSettings";
 import ReceiptContactSettings from "./ReceiptContactSettings";
 import ReceiptHeaderSettings from "./ReceiptHeaderSettings";
 import ShopSettingsForm, { type ShopSettings } from "./ShopSettingsForm";
-import TeamManagementPanel from "./TeamManagementPanel";
+import PersonnelPage from "../HR/PersonnelPage";
+import TeamManagementPanel from "../HR/TeamManagementPanel";
+import BranchManagementPage from "../stock/manage-branch/BranchManagementPage";
 import "./settings-contrast.css";
 
 interface Member {
@@ -25,6 +27,8 @@ interface Member {
 }
 
 export default function SettingsPage({ onLogin }: { onLogin: () => void }) {
+  const personnelView = new URLSearchParams(window.location.search).get("view") === "personnel";
+  const branchesView = new URLSearchParams(window.location.search).get("view") === "branches";
   const [restaurant, setRestaurant] = useState<ShopSettings | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
@@ -32,6 +36,11 @@ export default function SettingsPage({ onLogin }: { onLogin: () => void }) {
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (loading || window.location.hash !== "#personnel-permissions") return;
+    window.requestAnimationFrame(() => document.getElementById("personnel-permissions")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, [loading]);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,11 +53,11 @@ export default function SettingsPage({ onLogin }: { onLogin: () => void }) {
           return;
         }
         const [restaurantResult, membersResult] = await Promise.all([
-          apiRequest<{ restaurant: ShopSettings }>(`/api/restaurants/${membership.restaurant_id}`),
-          apiRequest<{ members: Member[] }>(`/api/restaurants/${membership.restaurant_id}/members`),
+          personnelView || branchesView ? Promise.resolve(null) : apiRequest<{ restaurant: ShopSettings }>(`/api/restaurants/${membership.restaurant_id}`),
+          personnelView || branchesView ? Promise.resolve({ members: [] as Member[] }) : apiRequest<{ members: Member[] }>(`/api/restaurants/${membership.restaurant_id}/members`),
         ]);
         if (cancelled) return;
-        setRestaurant(restaurantResult.restaurant);
+        setRestaurant(personnelView || branchesView ? { id: membership.restaurant_id } as ShopSettings : restaurantResult!.restaurant);
         setMembers(membersResult.members);
         setCurrentUserId(session.user.id);
         setUserEmail(session.user.email);
@@ -63,10 +72,17 @@ export default function SettingsPage({ onLogin }: { onLogin: () => void }) {
     }
     void load();
     return () => { cancelled = true; };
-  }, [onLogin]);
+  }, [onLogin, personnelView, branchesView]);
 
   if (loading) return <main className="grid min-h-64 place-items-center p-6 text-sm text-slate-500">กำลังโหลดการตั้งค่า…</main>;
   if (!restaurant) return <main className="p-4 sm:p-6"><section className="mx-auto mt-12 max-w-lg rounded-2xl border border-red-200 bg-white p-6 text-center"><p role="alert" className="m-0 text-sm text-red-800">{error || "ไม่พบข้อมูลร้าน"}</p></section></main>;
+
+  if (personnelView) {
+    return <PersonnelPage restaurantId={restaurant.id} canManage={canManage} />;
+  }
+  if (branchesView) {
+    return <BranchManagementPage restaurantId={restaurant.id} />;
+  }
 
   return <main className="settings-page min-h-full bg-slate-50 p-4 text-[#174a34] sm:p-6">
     <div className="mx-auto max-w-5xl space-y-5">
@@ -83,7 +99,7 @@ export default function SettingsPage({ onLogin }: { onLogin: () => void }) {
         </div>
       </section>
       <KioskPrintingSettings />
-      <TeamManagementPanel restaurantId={restaurant.id} currentUserId={currentUserId} initialMembers={members} canManage={canManage} />
+      <div id="personnel-permissions" className="scroll-mt-6"><TeamManagementPanel restaurantId={restaurant.id} currentUserId={currentUserId} initialMembers={members} canManage={canManage} /></div>
       <ChangePasswordForm email={userEmail} onLogin={onLogin} />
     </div>
   </main>;

@@ -1,6 +1,6 @@
 import {MenuStockOutgoing} from "./menu-stock-outgoing.js";
 import {StockPageRedirect} from "./stock-page-redirect.js";
-import {MenuStockAdjust} from "./menu-stock-adjust.js";
+import {MenuStockAdjust} from "./menu-stock-adjust.js?v=20261126-dialog-mount-guard-v1";
 import {MoneyInput} from "./money-input.js";
 import {CategoryPickerRow} from './category-picker-row.js';
 import {MenuBarcodeInput} from "./menu-barcode-input.js";

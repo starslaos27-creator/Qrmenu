@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, statSync, createReadStream, writeFileSync, copyFileSync, readdirSync } from "node:fs";
-import { extname, resolve, sep } from "node:path";
+import { existsSync, readFileSync, statSync, createReadStream, writeFileSync, copyFileSync, readdirSync, mkdirSync } from "node:fs";
+import { dirname, extname, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -23,6 +23,12 @@ const sidebarRoot = resolve("src/components/Sidebar");
 const sidebarAssets = new Map([
   ["/assets/manager-navigation.js", resolve(sidebarRoot, "manager-navigation.js")],
   ["/assets/manager-navigation.css", resolve(sidebarRoot, "manager-navigation.css")],
+]);
+const carBookingAssets = new Map([
+  ["/assets/Carbooking/booking-menu.js", resolve("src/pages/Carbooking/Busdomestic/booking-menu.js")],
+  ["/assets/Carbooking/booking-form.js", resolve("src/pages/Carbooking/Busdomestic/booking-form.js")],
+  ["/assets/Carbooking/vehicle-form.js", resolve("src/pages/Carbooking/Busdomestic/vehicle-form.js")],
+  ["/assets/Carbooking/i18n/translations.js", resolve("i18n/carbooking-translations.js")],
 ]);
 const mime: Record<string, string> = {
   ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -61,6 +67,7 @@ function legacyUi(): Plugin {
     configureServer(server) {
       const watchedShellFiles = [
         ...sidebarAssets.values(),
+        ...carBookingAssets.values(),
         resolve('legacy-app.html'),
         resolve('legacy-language-patch.cjs'),
         resolve('public/assets/sidebar-brand.js'),
@@ -71,7 +78,7 @@ function legacyUi(): Plugin {
       });
       server.middlewares.use((request, response, next) => {
         const url = new URL(request.url || "/", "http://localhost");
-        const sidebarFile = sidebarAssets.get(url.pathname);
+        const sidebarFile = sidebarAssets.get(url.pathname) ?? carBookingAssets.get(url.pathname);
         if (sidebarFile) {
           if (!existsSync(sidebarFile) || !statSync(sidebarFile).isFile()) { response.statusCode = 404; response.end(); return; }
           response.setHeader("Content-Type", mime[extname(sidebarFile)] || "application/octet-stream");
@@ -128,6 +135,11 @@ function legacyUi(): Plugin {
       });
     },
     closeBundle() {
+      for (const [url, source] of carBookingAssets) {
+        const target = resolve(legacyRoot, `.${url}`);
+        mkdirSync(dirname(target), { recursive: true });
+        copyFileSync(source, target);
+      }
       copyFileSync(resolve(sidebarRoot, "manager-navigation.js"), resolve(legacyRoot, "assets/manager-navigation.js"));
       copyFileSync(resolve(sidebarRoot, "manager-navigation.css"), resolve(legacyRoot, "assets/manager-navigation.css"));
       patchSharedReactRuntime(legacyRoot);

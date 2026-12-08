@@ -57,6 +57,8 @@ export async function getOrderFeeBillingState(db, restaurantId, testMode, now = 
         payableFeeLak = String(due.rows[0]?.fee_lak || "0");
     }
     const overdue = Boolean(payableCycle && now > Date.parse(payableCycle.payBy) && !row.has_pending_request);
+    const exemptRestaurants = (process.env.ORDER_FEE_EXEMPT_RESTAURANT_IDS || '').split(',').map(id => id.trim()).filter(Boolean);
+    const exempt = process.env.NODE_ENV !== 'production' && exemptRestaurants.includes(restaurantId);
     return {
         firstBillAt: firstBillAt === null ? null : new Date(firstBillAt).toISOString(),
         currentCycle,
@@ -67,7 +69,7 @@ export async function getOrderFeeBillingState(db, restaurantId, testMode, now = 
         outstandingFeeLak: String(row.outstanding_fee_lak || "0"),
         hasPendingRequest: Boolean(row.has_pending_request),
         overdue,
-        restricted: overdue && Number(row.outstanding_fee_lak || 0) > 0,
+        restricted: !exempt && overdue && Number(row.outstanding_fee_lak || 0) > 0,
     };
 }
 export function isOrderFeeRestrictedPath(path) {

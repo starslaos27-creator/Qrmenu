@@ -26,7 +26,7 @@ interface Invite {
 const pageOptions = [
   ["home", "ภาพรวมร้าน"], ["backend", "จัดการร้าน"], ["menu", "เมนู"], ["categories", "หมวดหมู่"],
   ["inventory", "คลังสินค้า"], ["stock-deposits", "ฝากสินค้า"], ["tables", "โต๊ะและ QR"], ["orders", "ออเดอร์"], ["kitchen", "ห้องครัว"],
-  ["bills", "บิล"], ["finance", "การเงิน"], ["promotions", "โปรโมชั่น"], ["stats", "สถิติ"],
+  ["bills", "บิล"], ["finance", "การเงิน"], ["personnel", "ควบคุมบุคลากร"], ["promotions", "โปรโมชั่น"], ["stats", "สถิติ"],
   ["close-shop", "สรุปยอดปิดร้าน"], ["audit", "ประวัติการใช้งาน"], ["feedback", "ข้อเสนอแนะ"],
 ] as const;
 

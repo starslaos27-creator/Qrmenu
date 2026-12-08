@@ -5,6 +5,7 @@ const owner = ['owner'];
 const team = ['owner', 'cook', 'waiter', 'staff'];
 const link = (label, page, view, roles = owner) => ({label, href: `/dashboard/${page}${view ? `?view=${view}` : ''}`, roles});
 const canViewPage = permission => permission === true || permission === 'view' || permission === 'admin';
+const seatBookingItem = {label:'จองรถ', href:'/dashboard/tables?view=booking', roles:team, icon:'calendar'};
 export const groups = [
   {label:'หลังบ้านร้าน', href:'/dashboard/backend', roles:owner},
   {label:'สต็อกสินค้า', items:[{label:'ฝากสินค้า', href:'/dashboard/stock-deposits', roles:team},link('จัดการเมนู และ สต็อก','menu'),link('ประวัติขายออก และ ตัดสต็อก','menu','outgoing-history'),link('สต็อกวัตถุดิบ และ สูตรอาหาร','inventory','recipes'),{...link('\u0e42\u0e1b\u0e23\u0e42\u0e21\u0e0a\u0e31\u0e19','promotions'),key:'promotions'},link('วิเคราะห์สินค้า','close-shop')]},
@@ -12,11 +13,13 @@ export const groups = [
   {label:'โต๊ะ & QR Code', href:'/dashboard/tables', roles:team},{label:'ออเดอร์', href:'/dashboard/kitchen?view=new', roles:team, badge:'kitchen'},
   {label:'ห้องครัว', href:'/dashboard/kitchen', roles:team, badge:'kitchen'},
   {label:'การเงิน', href:'/dashboard/finance', roles:owner},
+  {label:'บุคลากรและเงินเดือน', key:'personnel', href:'/dashboard/settings?view=personnel', roles:owner, icon:'personnel'},
+  {label:'จัดการสาขา', href:'/dashboard/settings?view=branches', roles:owner},
   {label:'ตั้งค่า', href:'/dashboard/settings', roles:owner},
 ];
-const iconPaths={home:'M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M9 21v-7h6v7',backend:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',stock:'m3 7 9-4 9 4-9 4-9-4Zm0 0v10l9 4 9-4V7M12 11v10',tables:'M4 5h16v8H4zM7 13v6m10-6v6M3 19h18',orders:'M7 3h10l3 3v15H4V3h3Zm1 6h8M8 13h8M8 17h5',kitchen:'M4 10a3 3 0 0 1 3-3 4 4 0 0 1 7-2 4 4 0 0 1 6 4 3 3 0 0 1 0 5v6H5v-6a3 3 0 0 1-1-4Zm1 6h15',finance:'M3 6h18v13H3zM3 9h18M16 14h3',bills:'M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6M9 12h6M9 16h4',audit:'M5 4h14v17H5zM8 8h8M8 12h8M8 16h5',feedback:'M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0-5v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4',default:'M5 5h14v14H5zM8 9h8M8 13h8'};
+const iconPaths={home:'M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M9 21v-7h6v7',backend:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',stock:'m3 7 9-4 9 4-9 4-9-4Zm0 0v10l9 4 9-4V7M12 11v10',personnel:'M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20m6-8a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm5-7.5a4 4 0 0 1 0 7.8m2 3.2a3.5 3.5 0 0 1 3 3.5V20',profile:'M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',schedule:'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Zm3 10h3m-3 4h3m3-4h3',clock:'M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',calendar:'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Zm3 10h3m3 0h3',leave:'M4 4h16v16H4zM8 9h8m-8 4h5m2 4 2 2 4-5',overtime:'M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM18 3v4m-2-2h4',payroll:'M3 6h18v13H3zM3 9h18M7 14h4m3 0h3',reports:'M4 19V9h4v10m4 0V4h4v15m4 0v-7h3v7',permissions:'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Zm-3-11 2 2 4-4',tables:'M4 5h16v8H4zM7 13v6m10-6v6M3 19h18',orders:'M7 3h10l3 3v15H4V3h3Zm1 6h8M8 13h8M8 17h5',kitchen:'M4 10a3 3 0 0 1 3-3 4 4 0 0 1 7-2 4 4 0 0 1 6 4 3 3 0 0 1 0 5v6H5v-6a3 3 0 0 1-1-4Zm1 6h15',finance:'M3 6h18v13H3zM3 9h18M16 14h3',bills:'M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6M9 12h6M9 16h4',audit:'M5 4h14v17H5zM8 8h8M8 12h8M8 16h5',feedback:'M4 5h16v11H9l-5 4V5Zm4 4h8m-8 3h5',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0-5v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4',default:'M5 5h14v14H5zM8 9h8M8 13h8'};
 function navIcon(name){return jsx.jsx('svg',{viewBox:'0 0 24 24',width:20,height:20,fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,children:jsx.jsx('path',{d:iconPaths[name]||iconPaths.default})});}
-function iconFor(item){const path=String(item.href||'');if(path.includes('view=new'))return 'orders';if(path.includes('/kitchen'))return 'kitchen';return ({home:'home',backend:'backend',tables:'tables',finance:'finance',bills:'bills',audit:'audit',feedback:'feedback',settings:'settings'})[path.split('?')[0].split('/').pop()]||'default';}
+function iconFor(item){if(item.icon)return item.icon;const path=String(item.href||'');if(path.includes('view=new'))return 'orders';if(path.includes('/kitchen'))return 'kitchen';return ({home:'home',backend:'backend',tables:'tables',finance:'finance',bills:'bills',audit:'audit',feedback:'feedback',settings:'settings'})[path.split('?')[0].split('/').pop()]||'default';}
 export function ManagerNavigation({role, restaurantId, navigate, current, existing, translate, badges}) {
   const [pagePermissions,setPagePermissions]=React.useState(null);
   React.useEffect(()=>{
@@ -33,6 +36,8 @@ export function ManagerNavigation({role, restaurantId, navigate, current, existi
   },[restaurantId]);
   const pageKey=item=>{
     const href=String(item.href||'');
+    if(href.includes('view=personnel'))return 'personnel';
+    if(href.includes('view=branches'))return 'branches';
     if(href.includes('/dashboard/kitchen')&&new URL(href,window.location.origin).searchParams.get('view')==='new')return 'orders';
     const name=href.split(/[?#]/,1)[0].replace(/\/+$/,'').split('/').pop();
     return name==='dashboard'?'home':name;
@@ -44,22 +49,23 @@ export function ManagerNavigation({role, restaurantId, navigate, current, existi
   React.useEffect(()=>{if(!restaurantId){setOrderFeeBilling(null);return}let stopped=false;const refresh=()=>api(`/api/restaurants/${restaurantId}/order-fee-status`).then(v=>{if(!stopped)setOrderFeeBilling(v.billing||null)}).catch(()=>{});refresh();const timer=setInterval(refresh,60000);return()=>{stopped=true;clearInterval(timer)}},[restaurantId]);
   const feeRestricted=Boolean(orderFeeBilling?.restricted);
   const feeRestrictedHref=href=>feeRestricted&&/^\/dashboard\/(?:menu|inventory|categories|tables|kitchen|bills|stock-deposits|promotions)(?:\/|$)/.test(String(href||'').split('?')[0]);
-  const [stockExpanded,setStockExpanded]=React.useState(true);
+  const [expandedGroups,setExpandedGroups]=React.useState({stock:true});
   const currentRoute = new URL(current, window.location.origin);
   currentRoute.searchParams.delete('ui');
-  const normalizedCurrent = `${currentRoute.pathname}${currentRoute.search}`;
+  const normalizedCurrent = `${currentRoute.pathname}${currentRoute.search}${currentRoute.hash}`;
   const active = href => normalizedCurrent === href || (href === '/dashboard/finance' && normalizedCurrent.split('?')[0] === href) || (href === '/dashboard/menu' && normalizedCurrent === '/dashboard/menu?view=add');
+  const activeItem = item => active(item.href) || (item.key==='personnel' && currentRoute.pathname==='/dashboard/settings' && currentRoute.searchParams.get('view')==='personnel');
   const button = (item, child=false) => {const locked=feeRestrictedHref(item.href);return jsx.jsx('button', {type:'button',disabled:locked,title:locked?'\u0e40\u0e21\u0e19\u0e39\u0e16\u0e39\u0e01\u0e08\u0e33\u0e01\u0e31\u0e14\u0e0a\u0e31\u0e48\u0e27\u0e04\u0e23\u0e32\u0e27 \u0e40\u0e19\u0e37\u0e48\u0e2d\u0e07\u0e08\u0e32\u0e01\u0e04\u0e49\u0e32\u0e07\u0e04\u0e48\u0e32\u0e1a\u0e23\u0e34\u0e01\u0e32\u0e23\u0e2d\u0e2d\u0e40\u0e14\u0e2d\u0e23\u0e4c':undefined,
-    onClick:event=>{if(locked)return;if(child)event.stopPropagation();if(item.action==='staff-chat')window.dispatchEvent(new Event('shopqr:open-staff-chat'));else{window.dispatchEvent(new Event('shopqr:before-dashboard-navigation'));navigateDashboard(item.href,navigate);}}, 'aria-current':active(item.href)?'page':undefined,
-    style:{display:'flex',alignItems:'center',gap:6,width:'100%',textAlign:'left',padding:child?'2px 10px 2px 42px':'7px 10px',lineHeight:child?'18px':'20px',borderRadius:8,fontSize:14,color:locked?'#91a39b':active(item.href)?'#174a34':'#f7ead2',background:active(item.href)?'#f4e4bd':'transparent',cursor:locked?'not-allowed':'pointer',opacity:locked ? .65 : 1},
-    children:[!child?jsx.jsx('span',{className:'manager-navigation-icon','aria-hidden':true,children:navIcon(iconFor(item))},'icon'):null,jsx.jsx('span',{style:{flex:1},children:item.label},'label'),item.badge && badges[item.badge]>0?jsx.jsx('span',{className:'manager-nav-badge',children:badges[item.badge]},'badge'):null]
+    onClick:event=>{if(locked)return;if(child)event.stopPropagation();if(item.action==='staff-chat')window.dispatchEvent(new Event('shopqr:open-staff-chat'));else{window.dispatchEvent(new Event('shopqr:before-dashboard-navigation'));navigateDashboard(item.href,navigate);}}, 'aria-current':activeItem(item)?'page':undefined,
+    style:{display:'flex',alignItems:'center',gap:6,width:'100%',textAlign:'left',padding:child?'2px 10px 2px 42px':'7px 10px',lineHeight:child?'18px':'20px',borderRadius:8,fontSize:14,color:locked?'#91a39b':activeItem(item)?'#174a34':'#f7ead2',background:activeItem(item)?'#f4e4bd':'transparent',cursor:locked?'not-allowed':'pointer',opacity:locked ? .65 : 1},
+    children:[!child?jsx.jsx('span',{className:'manager-navigation-icon','aria-hidden':true,children:navIcon(iconFor(item))},'icon'):item.icon?jsx.jsx('span',{className:'manager-navigation-icon','aria-hidden':true,children:navIcon(item.icon)},'icon'):null,jsx.jsx('span',{style:{flex:1},children:item.label},'label'),item.badge && badges[item.badge]>0?jsx.jsx('span',{className:'manager-nav-badge',children:badges[item.badge]},'badge'):null]
   },item.key||item.href)};
   const managedRoutes = new Set(['backend','finance','menu','categories','inventory','tables','kitchen','stats','close-shop','promotions','bills','settings','stock-deposits']);
   const routeName = href => String(href || '').split(/[?#]/,1)[0].replace(/\/+$/,'').split('/').pop();
   const preserved = existing.filter(item=>!managedRoutes.has(routeName(item.href))&&canAccess(item));
   if(pagePermissions){
     const currentUrl=new URL(current,window.location.origin);
-    const name=currentUrl.pathname==='/dashboard/kitchen'&&currentUrl.searchParams.get('view')==='new'?'orders':routeName(current);
+    const name=currentUrl.pathname==='/dashboard/kitchen'&&currentUrl.searchParams.get('view')==='new'?'orders':currentUrl.pathname==='/dashboard/settings'&&currentUrl.searchParams.get('view')==='personnel'?'personnel':currentUrl.pathname==='/dashboard/settings'&&currentUrl.searchParams.get('view')==='branches'?'branches':routeName(current);
     if(name&&!canViewPage(pagePermissions[name])){
       const first=pageOptions.find(key=>canViewPage(pagePermissions[key]));
       if(first){const href=first==='home'?'/dashboard/home':first==='orders'?'/dashboard/kitchen?view=new':`/dashboard/${first}`;if(name!==first)navigateDashboard(href,navigate);}
@@ -71,13 +77,16 @@ export function ManagerNavigation({role, restaurantId, navigate, current, existi
     ...groups.map(group=>{
       if(!group.items) { if(group.href==='/dashboard/finance') { const billsItem=existing.find(item=>item.href.split('?')[0]==='/dashboard/bills'); return jsx.jsxs(React.Fragment,{children:[billsItem&&canAccess({...billsItem,roles:team})?button({...billsItem,label:translate(billsItem.labelKey)}):null,(canAccess(group)||financeAccess)?button(group):null]},'bills-finance'); } return canAccess(group)?button(group):null; }
       const items=group.items.filter(canAccess);
-      return items.length?jsx.jsxs('div',{className:'manager-navigation-group',style:{marginBottom:0},children:[jsx.jsxs('button',{type:'button','aria-expanded':stockExpanded,onClick:()=>setStockExpanded(value=>!value),style:{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',fontWeight:600,fontSize:14,color:'#fff8e8',background:'transparent',border:0,cursor:'pointer'},children:[jsx.jsx('span',{className:'manager-navigation-icon',children:navIcon('stock')}),jsx.jsx('span',{children:group.label}),jsx.jsx('span',{className:'manager-navigation-arrow','aria-hidden':true,style:{transform:stockExpanded?'rotate(90deg)':'rotate(0deg)'},children:'\u203a'})]}),stockExpanded?items.map(item=>button(item,true)):null ]},group.label):null;
+      const groupKey=group.key||(group.label==='สต็อกสินค้า'?'stock':group.label);
+      const expanded=Boolean(expandedGroups[groupKey]);
+      return items.length?jsx.jsxs('div',{className:'manager-navigation-group',style:{marginBottom:0},children:[jsx.jsxs('button',{type:'button','aria-expanded':expanded,onClick:()=>setExpandedGroups(value=>({...value,[groupKey]:!value[groupKey]})),style:{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',fontWeight:600,fontSize:14,color:'#fff8e8',background:'transparent',border:0,cursor:'pointer'},children:[jsx.jsx('span',{className:'manager-navigation-icon',children:navIcon(group.key==='personnel'?'personnel':'stock')}),jsx.jsx('span',{children:group.label}),jsx.jsx('span',{className:'manager-navigation-arrow','aria-hidden':true,style:{transform:expanded?'rotate(90deg)':'rotate(0deg)'},children:'\u203a'})]}),expanded?items.map(item=>button(item,true)):null ]},group.label):null;
     }),
-    ...preserved.filter(item=>item.href!=='/dashboard').map(item=>button({...item,label:translate(item.labelKey)}))
+    ...preserved.filter(item=>item.href!=='/dashboard').map(item=>button({...item,label:translate(item.labelKey)})),
+    canAccess(seatBookingItem)?button(seatBookingItem):null
   ]});
 }
 
-const pageOptions=['home','backend','menu','categories','inventory','stock-deposits','tables','orders','kitchen','bills','finance','promotions','stats','close-shop','audit','feedback'];
+const pageOptions=['home','backend','menu','categories','inventory','stock-deposits','tables','orders','kitchen','bills','finance','personnel','branches','promotions','stats','close-shop','audit','feedback'];
 
 function unifiedDashboardHref(href) {
   const target = new URL(href, window.location.origin);

@@ -16,6 +16,14 @@
 }
 
 .promotion-color-flash { animation: promotion-color-flash 1.2s steps(1, end) infinite; }
+.personnel-tabs-frame {
+  display: block;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  color: #174a34;
+  box-shadow: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .promotion-color-flash { animation: none; }
 }

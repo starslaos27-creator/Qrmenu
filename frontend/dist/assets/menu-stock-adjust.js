@@ -51,9 +51,10 @@ export function MenuStockAdjust({restaurantId, menus, onAdjusted}) {
   React.useEffect(() => {
     if (!open) return;
     const element = dialog.current;
-    element.showModal();
+    if (!element || !element.isConnected) return;
+    if (!element.open) element.showModal();
     element.querySelector('[name="stock_barcode"]')?.focus();
-    return () => element.close();
+    return () => { if (element.open) element.close(); };
   }, [open]);
   React.useEffect(()=>{
     if(!open||!isTransfer)return;
@@ -96,7 +97,6 @@ export function MenuStockAdjust({restaurantId, menus, onAdjusted}) {
       }
     } finally { pending.current = false; setBusy(false); }
   }
-  if (!open) return null;
   return jsx.jsx('dialog', {ref: dialog, className: 'menu-stock-adjust-dialog', 'aria-labelledby': 'menu-stock-adjust-title', onCancel: event => {event.preventDefault();close();}, children:
     jsx.jsxs('form', {onSubmit: save, children: [
       jsx.jsxs('header', {children: [jsx.jsx('div', {className:'menu-stock-adjust-icon','aria-hidden':true,children:'📦'}),jsx.jsxs('div', {children:[jsx.jsx('h2', {id:'menu-stock-adjust-title', children:'ปรับเปลี่ยนสต็อก'}),jsx.jsx('p',{children:menu?`${menu.name} (คงเหลือปัจจุบัน: ${current} ${menu.unit||'หน่วย'})`:'สแกนหรือพิมพ์รหัสสินค้าที่ต้องการปรับสต็อก'})]})]}),

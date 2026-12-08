@@ -8,7 +8,7 @@ import { registerMenuStockTransfer } from "../routes/menu-stock-transfer.js";
 import { registerMenuStockHistory } from "../routes/menu-stock-history.js";
 import { registerMenuStockOutgoing } from "../routes/menu-stock-outgoing.js";
 import { checkImageUrl, checkTextContent, sendModerationFailure } from "../security/content-moderation.js";
-const memberPageKeys = ["home", "backend", "menu", "categories", "inventory", "stock-deposits", "tables", "orders", "kitchen", "bills", "finance", "promotions", "stats", "close-shop", "audit", "feedback"];
+const memberPageKeys = ["home", "backend", "menu", "categories", "inventory", "stock-deposits", "tables", "orders", "kitchen", "bills", "finance", "personnel", "promotions", "stats", "close-shop", "audit", "feedback"];
 export function createManagementController(app, env) {
     const get_api_restaurants_restaurantId = async (request, reply) => {
         if (!isUuid(request.params.restaurantId))
@@ -264,7 +264,7 @@ function registerTeamRoutes(app, env) {
         if (!access)
             return;
         const role = request.body?.role;
-        if (role !== "cook" && role !== "waiter")
+        if (role !== "cook" && role !== "waiter" && role !== "staff")
             return invalidBody(reply);
         const result = await app.db.query(`insert into restaurant_invites
         (restaurant_id, token, role, created_by)
